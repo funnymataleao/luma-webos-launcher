@@ -32,7 +32,7 @@ Free and open source (MIT). Fork it, change it, ship it.
 
 - Sign in with a code or a QR code on your phone: no typing with the remote.
 - Movie and series pages with backdrop, cast, seasons, episodes and "More like this".
-- A built-in HTML5 player (`com.denisefremov.luma.player`) with audio and subtitle track selection, quality and seek previews. Playback progress syncs back to your server.
+- A built-in HTML5 player (`com.philippfreese.luma.player`) with audio and subtitle track selection, quality and seek previews. Playback progress syncs back to your server.
 - Music: albums, songs and a now-playing screen.
 - Plex support is new and less tested than Jellyfin.
 
@@ -167,9 +167,9 @@ Then install **Luma** and **Luma Player** from the list. The companion player is
 
 ### Manual (IPK)
 
-Download `com.denisefremov.luma_2.2.160_arm.ipk` from [Releases](../../releases/latest) and install it with
+Download `com.philippfreese.luma_2.2.160_arm.ipk` from [Releases](../../releases/latest) and install it with
 [webOS Dev Manager](https://github.com/webosbrew/dev-manager-desktop) or `ares-install`.
-To play Jellyfin and Plex videos, also install `com.denisefremov.luma.player_0.0.11_all.ipk` from the same release.
+To play Jellyfin and Plex videos, also install `com.philippfreese.luma.player_0.0.11_all.ipk` from the same release.
 
 To use Moonlight, install Moonlight for webOS and pair it with your PC first, then open Luma.
 

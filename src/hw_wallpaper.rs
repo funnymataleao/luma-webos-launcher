@@ -60,7 +60,7 @@ impl H264Tuning {
     fn load() -> Self {
         let mut tuning = Self::default();
         let Ok(content) =
-            std::fs::read_to_string("/media/developer/com.denisefremov.luma/video-tuning.json")
+            std::fs::read_to_string("/media/developer/com.philippfreese.luma/video-tuning.json")
         else {
             return tuning;
         };
@@ -93,7 +93,7 @@ pub fn log_transition_event(index: usize, event: &str) {
     let Ok(mut file) = OpenOptions::new()
         .create(true)
         .append(true)
-        .open("/media/developer/com.denisefremov.luma/luma-video-transitions.log")
+        .open("/media/developer/com.philippfreese.luma/luma-video-transitions.log")
     else {
         return;
     };
@@ -324,7 +324,7 @@ impl Player {
         let log = OpenOptions::new()
             .create(true)
             .append(true)
-            .open("/media/developer/com.denisefremov.luma/luma-demux.log")
+            .open("/media/developer/com.philippfreese.luma/luma-demux.log")
             .ok();
         let mut cmd = Command::new(demux);
         cmd.arg(if entry.source == "Amazon" {
@@ -420,7 +420,7 @@ impl Player {
         if !url.starts_with("https://") || url.len() > 2048 || url.contains(['\n', '\r', '\0']) {
             return Err("Invalid streaming URL".into());
         }
-        let app = CString::new("com.denisefremov.luma").unwrap();
+        let app = CString::new("com.philippfreese.luma").unwrap();
         let codec = if entry.source == "Amazon" {
             "H265"
         } else {

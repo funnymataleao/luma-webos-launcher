@@ -51,8 +51,8 @@ test('version sync changes only release versions and is idempotent', async (t) =
   assert.equal(
     after[3],
     before[3].replaceAll(
-      `com.denisefremov.luma_${previous}_arm.ipk`,
-      'com.denisefremov.luma_3.1.0_arm.ipk',
+      `com.philippfreese.luma_${previous}_arm.ipk`,
+      'com.philippfreese.luma_3.1.0_arm.ipk',
     ),
   );
   assert.deepEqual((await syncVersions(directory, { check: true })).changed, []);

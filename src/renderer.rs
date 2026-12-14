@@ -2001,7 +2001,7 @@ impl Renderer {
         // Never incur synchronization stalls in a normal TV session.
         let trace_gl = self.prof_finish
             || (cfg!(feature = "webos")
-                && std::path::Path::new("/media/developer/com.denisefremov.luma/profile-gl")
+                && std::path::Path::new("/media/developer/com.philippfreese.luma/profile-gl")
                     .exists());
         self.stats.cached_effect = hybrid && !refresh;
         let mut original_fbo = 0;
