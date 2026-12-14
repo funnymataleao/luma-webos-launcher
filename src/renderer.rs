@@ -1884,12 +1884,13 @@ impl Renderer {
                     && *border == 0.
                     && fill_rect == rect
                     && fill_radius == radius
-                    && tint[3] >= 0.999
-                    && let Some(source) = opaque_frost(path) =>
+                    && tint[3] >= 0.999 =>
                 {
-                    self.frost(source, *rect, *radius, *tint, Some(*fill));
-                    merged_next = true;
-                    continue;
+                    if let Some(source) = opaque_frost(path) {
+                        self.frost(source, *rect, *radius, *tint, Some(*fill));
+                        merged_next = true;
+                        continue;
+                    }
                 }
                 // An opaque full-screen photo under a black scrim: darken the
                 // photo itself instead of filling the whole screen twice.
