@@ -184,33 +184,42 @@ fn update_entities(data: &Value, entities: &mut HashMap<String, Value>) -> bool 
             changed = true;
         }
     }
-    if let Some(modified) = map.get("c").and_then(Value::as_object) {
-        for (id, delta) in modified {
-            if let Some(entry) = entities.get_mut(id) {
-                if let Some(state) = delta.get("s") {
-                    entry["state"] = state.clone();
-                }
-                if let Some(attributes) = delta.get("a") {
-                    if let Some(new) = attributes.get("+").and_then(Value::as_object) {
-                        for (key, value) in new {
-                            entry["attributes"][key] = value.clone();
-                        }
-                    }
-                    if let Some(old) = attributes.get("-").and_then(Value::as_array) {
-                        for key in old.iter().filter_map(Value::as_str) {
-                            if let Some(attrs) = entry["attributes"].as_object_mut() {
-                                attrs.remove(key);
-                            }
-                        }
-                    }
-                }
-                changed = true;
-            }
-        }
-    }
     if let Some(removed) = map.get("r").and_then(Value::as_array) {
         for id in removed.iter().filter_map(Value::as_str) {
-            entities.remove(id);
+            changed |= entities.remove(id).is_some();
+        }
+    }
+    if let Some(modified) = map.get("c").and_then(Value::as_object) {
+        for (id, delta) in modified {
+            let Some(entry) = entities.get_mut(id) else {
+                continue;
+            };
+            if let Some(state) = delta.get("+").and_then(|add| add.get("s")) {
+                entry["state"] = state.clone();
+            }
+            if !entry["attributes"].is_object() {
+                entry["attributes"] = json!({});
+            }
+            if let Some(attrs) = entry["attributes"].as_object_mut() {
+                if let Some(new) = delta
+                    .get("+")
+                    .and_then(|add| add.get("a"))
+                    .and_then(Value::as_object)
+                {
+                    for (key, value) in new {
+                        attrs.insert(key.clone(), value.clone());
+                    }
+                }
+                if let Some(old) = delta
+                    .get("-")
+                    .and_then(|remove| remove.get("a"))
+                    .and_then(Value::as_array)
+                {
+                    for key in old.iter().filter_map(Value::as_str) {
+                        attrs.remove(key);
+                    }
+                }
+            }
             changed = true;
         }
     }
@@ -382,16 +391,60 @@ mod tests {
         );
         let mut data = HashMap::new();
         assert!(update_entities(
-            &json!({"a":{"light.desk":{"s":"on","a":{"brightness":200}}}}),
+            &json!({"a":{
+                "light.desk":{"s":"on","a":{"brightness":200,"color_mode":"hs"},"c":"ctx1","lc":1.0,"lu":1.0},
+                "light.lamp":{"s":"on","a":{}}
+            }}),
             &mut data
         ));
         assert_eq!(data["light.desk"]["state"], "on");
+        assert_eq!(data["light.desk"]["attributes"]["brightness"], 200);
+        // Compressed change: new state in "+".s, attributes merged from "+".a,
+        // attribute keys removed through "-".a.
         assert!(update_entities(
-            &json!({"c":{"light.desk":{"s":"off","a":{"+":{"brightness":0}}}}}),
+            &json!({"c":{"light.desk":{
+                "+":{"s":"off","a":{"brightness":0,"friendly_name":"Desk"},"c":"ctx2","lu":2.0},
+                "-":{"a":["color_mode"]}
+            }}}),
             &mut data
         ));
+        assert_eq!(data["light.desk"]["state"], "off");
         assert_eq!(data["light.desk"]["attributes"]["brightness"], 0);
-        assert!(update_entities(&json!({"r":["light.desk"]}), &mut data));
+        assert_eq!(data["light.desk"]["attributes"]["friendly_name"], "Desk");
+        assert!(data["light.desk"]["attributes"].get("color_mode").is_none());
+        assert_eq!(data["light.lamp"]["state"], "on");
+        // A change without a new state keeps the current one.
+        assert!(update_entities(
+            &json!({"c":{"light.desk":{"+":{"a":{"brightness":5}}}}}),
+            &mut data
+        ));
+        assert_eq!(data["light.desk"]["state"], "off");
+        assert_eq!(data["light.desk"]["attributes"]["brightness"], 5);
+        // Removing an unknown entity is not a change.
+        assert!(!update_entities(&json!({"r":["light.ghost"]}), &mut data));
+        // Changes for unknown entities are ignored.
+        assert!(!update_entities(
+            &json!({"c":{"light.ghost":{"+":{"s":"on"}}}}),
+            &mut data
+        ));
+        assert!(!data.contains_key("light.ghost"));
+        // Later events add, change and remove entities together.
+        assert!(update_entities(
+            &json!({
+                "a":{"switch.fan":{"s":"on","a":{"friendly_name":"Fan"}}},
+                "r":["light.lamp"],
+                "c":{"light.desk":{"+":{"s":"on"}}}
+            }),
+            &mut data
+        ));
+        assert_eq!(data["switch.fan"]["state"], "on");
+        assert_eq!(data["switch.fan"]["attributes"]["friendly_name"], "Fan");
+        assert!(!data.contains_key("light.lamp"));
+        assert_eq!(data["light.desk"]["state"], "on");
+        assert!(update_entities(
+            &json!({"r":["light.desk","switch.fan"]}),
+            &mut data
+        ));
         assert!(data.is_empty());
     }
     #[test]
