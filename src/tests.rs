@@ -3174,6 +3174,37 @@ fn leaving_a_scrolled_stack_row_glides_home_with_one_small_swing() {
 }
 
 #[test]
+fn restored_stacks_can_move_before_the_first_fetch_completes() {
+    use crate::stacks::{StackConfig, StackItem, row_stack};
+    use crate::state::SettingsLevel;
+
+    let mut state = State::new(Preferences {
+        stacks: ["resume", "latest"]
+            .into_iter()
+            .map(|collection| StackConfig {
+                source: "jellyfin".into(),
+                collection: collection.into(),
+                ..Default::default()
+            })
+            .collect(),
+        ..Default::default()
+    });
+    assert_eq!(row_stack(&state, 0), None);
+    state.settings_level = SettingsLevel::StackConfig(0);
+    state.focus = Target::StackOpt(4); // Move down before either row has loaded.
+    state.activate();
+    assert_eq!(state.preferences.stacks[0].collection, "latest");
+    assert_eq!(state.stack_items.len(), 2);
+
+    // Once one row has loaded, its cards must move with its configuration.
+    state.stack_items[0].push(StackItem::default());
+    state.focus = Target::StackOpt(3); // Move the selected resume row back up.
+    state.activate();
+    assert_eq!(state.preferences.stacks[1].collection, "latest");
+    assert_eq!(row_stack(&state, 0), Some(1));
+}
+
+#[test]
 fn stack_card_opens_title_card_and_back_returns_to_the_card() {
     use crate::media::{Detail, PlayRequest};
     use crate::stacks::{StackConfig, StackItem};

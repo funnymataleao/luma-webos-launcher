@@ -658,9 +658,10 @@ impl State {
             page: Page::Home,
             focus: Target::Nav(0),
             inventory: Inventory::default(),
+            // Settings can reorder saved rows before the media workers reply.
+            stack_items: vec![Vec::new(); preferences.stacks.len()],
             preferences,
             accent_transition: None,
-            stack_items: vec![],
             jellyfin_servers: vec![],
             jellyfin_selected: None,
             jellyfin_code: None,
