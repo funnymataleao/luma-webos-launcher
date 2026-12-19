@@ -47,7 +47,8 @@ pub fn hdmi_inputs(state: &State) -> Vec<&Input> {
         )
     });
     if prefs.hdmi_hide_no_signal {
-        let live: Vec<&Input> = list.iter().copied().filter(|i| input_live(i)).collect();
+        let live: Vec<&Input> = list.iter().copied().filter(|i| input_live(i)
+            || (prefs.hdmi_live && !prefs.hdmi_input.is_empty() && i.id==prefs.hdmi_input)).collect();
         if !live.is_empty() {
             return live;
         }
@@ -858,13 +859,25 @@ impl State {
                 .collect(),
             P::Hdmi => vec![
                 row(
-                    "Input on M widget",
+                    "Preview input",
                     Some(
                         hdmi_inputs(self)
                             .first()
                             .map_or("None".to_owned(), |i| input_name(self, i)),
                     ),
                     true,
+                    false,
+                ),
+                row(
+                    "Live HDMI preview (M/L)",
+                    Some(if prefs.hdmi_live { "On" } else { "Off" }.into()),
+                    false,
+                    false,
+                ),
+                row(
+                    "Preview sound",
+                    Some(if prefs.hdmi_sound { "On" } else { "Off" }.into()),
+                    false,
                     false,
                 ),
                 row(
@@ -1168,6 +1181,14 @@ impl State {
             P::Hdmi => match i {
                 0 => push(self, P::HdmiInput, 0),
                 1 => {
+                    prefs.hdmi_live = !prefs.hdmi_live;
+                    self.widget_save()
+                }
+                2 => {
+                    prefs.hdmi_sound = !prefs.hdmi_sound;
+                    self.widget_save()
+                }
+                3 => {
                     prefs.hdmi_hide_no_signal = !prefs.hdmi_hide_no_signal;
                     self.widget_save()
                 }

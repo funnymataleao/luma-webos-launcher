@@ -5,6 +5,8 @@ mod diagnostics;
 mod font;
 #[cfg(all(feature = "webos", target_os = "linux", target_arch = "arm"))]
 mod hw_wallpaper;
+#[cfg(all(feature = "webos", target_os = "linux", target_arch = "arm"))]
+mod hdmi_preview;
 mod i18n;
 mod jellyfin;
 mod library;
@@ -2472,6 +2474,10 @@ fn run() -> Result<(), String> {
     // Starting its Load() before our first GL frame can stall the lifecycle.
     let video_init_after = Instant::now() + Duration::from_secs(2);
     let mut video_diag_count = 0usize;
+    #[cfg(all(feature = "webos", target_os = "linux", target_arch = "arm"))]
+    let mut hdmi_preview = hdmi_preview::Controller::new();
+    #[cfg(all(feature = "webos", target_os = "linux", target_arch = "arm"))]
+    let mut hdmi_rect = None;
     let mut still_preload_key = None;
     #[cfg(all(feature = "webos", target_os = "linux", target_arch = "arm"))]
     let mut aerial_player = if webos {
@@ -3094,6 +3100,13 @@ fn run() -> Result<(), String> {
                     }
                     WindowEvent::FocusLost => press = None,
                     WindowEvent::Shown | WindowEvent::Restored | WindowEvent::FocusGained => {
+                        // Returning to the launcher ends the previous external
+                        // launch and starts a fresh idle/screensaver interval.
+                        if !visible {
+                            state.last_input = Instant::now();
+                            state.leave_ambient();
+                            state.launching = false;
+                        }
                         visible = true;
                         state.dirty = true;
                         // Double Start+Select on a TV gamepad (pad_watch): close the game.
@@ -3834,6 +3847,18 @@ fn run() -> Result<(), String> {
                 }
             }
         }
+        #[cfg(all(feature = "webos", target_os = "linux", target_arch = "arm"))]
+        {
+            let desired = if !webos || !visible { Err("launcher hidden") }
+            else if presented == 0 || Instant::now() < video_init_after { Err("starting launcher") }
+            else { view::hdmi_preview(&state) };
+            let next=hdmi_preview.update(desired,window.size());
+            if next!=hdmi_rect {
+                hdmi_rect=next;
+                state.hdmi_preview_live=next.is_some();
+                state.dirty=true;
+            }
+        }
         let final_frame = options.frames.is_some_and(|limit| frame + 1 >= limit)
             || (visible
                 && options
@@ -3869,6 +3894,10 @@ fn run() -> Result<(), String> {
                             || (state.preferences.background == "video"
                                 && state.video_frame_ready)),
                 );
+                #[cfg(all(feature = "webos", target_os = "linux", target_arch = "arm"))]
+                if let Some(rect)=hdmi_rect {
+                    hdmi_preview::uncover(rect,width,height);
+                }
                 window.gl_swap_window();
                 if renderer.decoding() {
                     state.dirty = true;
@@ -4020,6 +4049,8 @@ fn run() -> Result<(), String> {
         };
         queued_event = events.wait_event_timeout(timeout);
     }
+    #[cfg(all(feature = "webos", target_os = "linux", target_arch = "arm"))]
+    hdmi_preview.shutdown();
     if text_active {
         video.text_input().stop();
     }
