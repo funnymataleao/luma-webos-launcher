@@ -41,6 +41,10 @@ pub(crate) mod tvos_settings_view;
 #[path = "widgets_view.rs"]
 mod widgets_view;
 
+#[cfg(all(feature = "webos", target_os = "linux", target_arch = "arm"))]
+pub fn hdmi_preview(state: &State) -> Result<crate::hdmi_preview::Target, &'static str> {
+    widgets_view::hdmi_preview(state)
+}
 const MAIN_TOP: f32 = 108.8;
 const FACE_HEIGHT: f32 = 154.4;
 const GRID_PITCH: f32 = 296.4;

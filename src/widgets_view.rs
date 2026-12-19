@@ -100,6 +100,48 @@ pub(super) fn zone(state: &State) -> Zone {
         top,
     }
 }
+#[cfg(all(feature = "webos", target_os = "linux", target_arch = "arm"))]
+pub(super) fn hdmi_preview(state: &State) -> Result<crate::hdmi_preview::Target, &'static str> {
+    // Ordinary Home navigation must not stop a live pipeline. In particular,
+    // State::bounce retains its most recent animation even after it has ended;
+    // zone() already evaluates the actual (time-dependent) bounce displacement.
+    if state.page != Page::Home { return Err("not on Home"); }
+    if !state.preferences.widgets.hdmi_live { return Err("preview disabled"); }
+    if state.preferences.background == "video" { return Err("video wallpaper"); }
+    if state.overlay.is_some() || state.widget_edit.is_some() || state.widget_detail.is_some() {
+        return Err("overlay or widget editor");
+    }
+    if state.playback.is_some() {return Err("media playback");}
+    if state.movie.is_some() || state.album.is_some() || state.game.is_some()
+        || state.library.is_some() || state.ha_camera.is_some() {
+        return Err("media detail view");
+    }
+    if state.launching {return Err("app launch pending");}
+    // The ambient tuple is retained even after the fly-in ends. Only
+    // block while actually away or during the final return animation.
+    if state.ambient_on() || state.ambient.is_some_and(|(_,start)| {
+        start.elapsed().as_secs_f32() < crate::state::AMBIENT_TIME
+            + (crate::state::AMBIENT_ORDERS+1.)*crate::state::AMBIENT_STAGGER
+    }) {return Err("ambient/screensaver transition");}
+    if state.previous_page_layer.is_some() || state.previous_overlay_layer.is_some()
+        || state.page_started.elapsed() < std::time::Duration::from_millis(800) {
+        return Err("page transition");
+    }
+    let zone=zone(state);
+    let (_,block,tile)=zone.blocks.iter().find(|(_,block,_)|block.kind==Kind::Hdmi
+        && matches!(block.size,Size::M|Size::L)).ok_or("no HDMI widget")?;
+    let inputs=hdmi_inputs(state);
+    let input=inputs.first().ok_or("no HDMI input")?;
+    let port=input.id.strip_prefix("com.webos.app.hdmi").and_then(|p|p.parse::<u8>().ok())
+        .filter(|p|(1..=4).contains(p)).ok_or("unsupported HDMI input")?;
+    let rect=hdmi_picture(*tile,block.size);
+    if rect.h<100. {return Err("widget too small")}
+    // Do not cut through the Home header or outside the visible screen.
+    if rect.x<0. || rect.x+rect.w>1920. || rect.y<crate::state::HOME_REVEAL_TOP
+        || rect.y+rect.h>1080. { return Err("widget outside visible area"); }
+    Ok(crate::hdmi_preview::Target{port,rect,sound:state.preferences.widgets.hdmi_sound})
+}
+
 /// Headline wrap width: it stops 44 px before the widgets.
 pub(super) fn phrase_width(state: &State) -> f32 {
     (zone(state).left - 44. - crate::state::HOME_STRIP_LEFT).clamp(520., PHRASE_W)
@@ -991,6 +1033,85 @@ fn coin_row(out: &mut Scene, state: &State, assets: &Assets, symbol: &str, r: Re
 
 // -------------------------------------------------------------------- HDMI
 
+// The renderer and hardware plane share exactly the same picture geometry.
+fn hdmi_picture(r:Rect,size:Size)->Rect {
+    if size==Size::L {
+        let h=(r.h-28.).min((r.w*0.64-28.)*9./16.);
+        let w=h*16./9.;
+        Rect::new(r.x+14.,r.y+(r.h-h)/2.,w,h)
+    } else {
+        let h=(r.h-66.).min((r.w-28.)*9./16.);
+        let w=h*16./9.;
+        Rect::new(r.x+(r.w-w)/2.,r.y+12.,w,h)
+    }
+}
+fn hdmi_status(state:&State,input:&Input)->&'static str {
+    if state.hdmi_preview_live {"Live"}
+    else if input_live(input) {"Signal"}
+    else {"No signal"}
+}
+fn hdmi_picture_placeholder(out:&mut Scene,state:&State,assets:&Assets,input:&Input,r:Rect) {
+    out.shape(r,8.,c(0x151b24,0.72));
+    if !state.hdmi_preview_live {
+        let icon=input_icon(input,state.preferences.input_names.get(&input.id).map(String::as_str));
+        let d=96.;
+        out.icon(assets,&format!("input-{icon}"),
+            Rect::new(r.x+(r.w-d)/2.,r.y+(r.h-d)/2.,d,d),
+            c(0xffffff,0.75));
+    }
+}
+fn hdmi_medium(out:&mut Scene,state:&State,assets:&Assets,input:&Input,r:Rect) {
+    let icon=input_icon(input,state.preferences.input_names.get(&input.id).map(String::as_str));
+    let (a,b)=device_colors(icon);
+    out.draw.push(Draw::RoundedGradient(r,RADIUS,c(a,1.),c(b,1.)));
+    hdmi_picture_placeholder(out,state,assets,input,hdmi_picture(r,Size::M));
+    let label=format!("{} · {}",input.port,hdmi_status(state,input));
+    let cs=ts(assets,17.,600);
+    let cw=(width(assets,&label,cs)+22.).min(r.w*0.45);
+    let chip=Rect::new(r.x+r.w-cw-14.,r.y+r.h-40.,cw,28.);
+    out.shape(chip,14.,c(0x000000,0.45));
+    out.text(&label,chip,cs,WHITE,true);
+    let style=ts(assets,22.,600);
+    let name_w=(chip.x-r.x-27.).max(40.);
+    out.text(clip_weather_line(&input_name(state,input),name_w,style,assets),
+        Rect::new(r.x+14.,r.y+r.h-42.,name_w,32.),style,WHITE,false);
+}
+fn hdmi_large(out:&mut Scene,state:&State,assets:&Assets,index:usize,inputs:&[&Input],r:Rect) {
+    out.glass(r,RADIUS);
+    let Some(input)=inputs.first() else {return};
+    let pic=hdmi_picture(r,Size::L);
+    hdmi_picture_placeholder(out,state,assets,input,pic);
+    let selected=Rect::new(r.x+5.,r.y+5.,pic.x+pic.w-r.x+4.,r.h-10.);
+    if index!=PREVIEW {
+        let target=Target::WidgetTile(index,0);
+        out.focus_ring(selected,16.,state.focus_level(&target),state);
+        out.control(target,selected,true);
+    }
+    let sx=pic.x+pic.w+24.;
+    let sw=r.x+r.w-sx-14.;
+    let style=ts(assets,23.,600);
+    out.text(clip_weather_line(&input_name(state,input),sw,style,assets),
+        Rect::new(sx,r.y+18.,sw,32.),style,WHITE,false);
+    let label=format!("{} · {}",input.port,hdmi_status(state,input));
+    out.text(&label,Rect::new(sx,r.y+50.,sw,27.),ts(assets,17.,500),c(0xffffff,0.75),false);
+    for (k,other) in inputs.iter().enumerate().skip(1).take(2) {
+        let row=Rect::new(sx,r.y+91.+(k-1) as f32*108.,sw,98.);
+        let icon=input_icon(other,state.preferences.input_names.get(&other.id).map(String::as_str));
+        let (a,b)=device_colors(icon);
+        out.draw.push(Draw::RoundedGradient(row,16.,c(a,1.),c(b,1.)));
+        out.icon(assets,&format!("input-{icon}"),Rect::new(row.x+10.,row.y+22.,52.,52.),WHITE);
+        let tw=(row.w-80.).max(20.);
+        let st=ts(assets,19.,600);
+        out.text(clip_weather_line(&input_name(state,other),tw,st,assets),
+            Rect::new(row.x+70.,row.y+20.,tw,27.),st,WHITE,false);
+        out.text(&other.port,Rect::new(row.x+70.,row.y+49.,tw,25.),ts(assets,16.,500),c(0xffffff,0.7),false);
+        if index!=PREVIEW {
+            let target=Target::WidgetTile(index,k);
+            out.focus_ring(row,16.,state.focus_level(&target),state);
+            out.control(target,row,true);
+        }
+    }
+}
 fn device_colors(icon: &str) -> (u32, u32) {
     match icon {
         "playstation" => (0x2a4cae, 0x1c2f6a),
@@ -1045,7 +1166,9 @@ fn input_tile(
         let mut x = r.x + 26.;
         for label in [
             input.port.clone(),
-            if live {
+            if state.hdmi_preview_live {
+                "Live".to_owned()
+            } else if live {
                 "Signal".to_owned()
             } else {
                 "No signal".to_owned()
@@ -1079,9 +1202,14 @@ fn hdmi_block(
     r: Rect,
 ) -> bool {
     let inputs = hdmi_inputs(state);
+    if state.preferences.widgets.hdmi_live && size==Size::L {
+        hdmi_large(out,state,assets,index,&inputs,r);
+        return false;
+    }
     if size != Size::L {
         out.shadow(r, RADIUS, 24., 8., 0.16);
         match inputs.first() {
+            Some(input) if state.preferences.widgets.hdmi_live => hdmi_medium(out,state,assets,input,r),
             Some(input) => input_tile(out, state, assets, input, r, RADIUS, true),
             None => out.glass(r, RADIUS),
         }

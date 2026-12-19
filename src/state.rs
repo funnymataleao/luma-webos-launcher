@@ -615,6 +615,7 @@ pub struct State {
     pub ha_signout_armed: bool,
     pub ha_token_qr: bool,
     pub widget_data: crate::widgets::Data,
+    pub hdmi_preview_live: bool,
     /// Full-screen page opened from a widget.
     pub widget_detail: Option<crate::widgets::Detail>,
     pub widget_detail_started: Option<Instant>,
@@ -791,6 +792,7 @@ impl State {
             ha_signout_armed: false,
             ha_token_qr: false,
             widget_data: Default::default(),
+            hdmi_preview_live: false,
             widget_detail: None,
             widget_detail_started: None,
             widget_edit: None,

@@ -198,9 +198,10 @@ pub struct WidgetPrefs {
     pub quote: String,
     pub period: Period,
     pub refresh_seconds: u32,
-    /// HDMI M widget input id; empty = the first connected input.
+    /// HDMI preview input id; empty = the first connected input.
     pub hdmi_input: String,
     pub hdmi_live: bool,
+    pub hdmi_sound: bool,
     pub hdmi_hide_no_signal: bool,
     /// Smart Home camera entity for M/L; empty = the first camera.
     pub smart_camera: String,
@@ -231,6 +232,7 @@ impl Default for WidgetPrefs {
             refresh_seconds: 30,
             hdmi_input: String::new(),
             hdmi_live: true,
+            hdmi_sound: true,
             hdmi_hide_no_signal: false,
             smart_camera: String::new(),
             smart_devices: vec![],
@@ -1015,6 +1017,20 @@ mod tests {
                 .unwrap();
         assert_eq!(p.blocks[0].size, Size::L);
         assert_eq!(p.period, Period::Week);
+    }
+    #[test]
+    fn hdmi_sound_preferences_are_backward_compatible() {
+        let legacy: WidgetPrefs =
+            serde_json::from_str(r#"{"hdmi_live":true,"hdmi_input":"com.webos.app.hdmi3"}"#).unwrap();
+        assert!(legacy.hdmi_live);
+        assert!(legacy.hdmi_sound);
+        assert_eq!(legacy.hdmi_input, "com.webos.app.hdmi3");
+
+        let muted: WidgetPrefs =
+            serde_json::from_str(r#"{"hdmi_sound":false}"#).unwrap();
+        assert!(!muted.hdmi_sound);
+        let saved = serde_json::to_string(&muted).unwrap();
+        assert!(!serde_json::from_str::<WidgetPrefs>(&saved).unwrap().hdmi_sound);
     }
     #[test]
     fn prices_and_changes_read_like_the_mockup() {
